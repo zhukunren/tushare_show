@@ -16,7 +16,7 @@ export interface Endpoint {
   name: string;
   category: string;
   group: string;
-  doc: number;
+  custom?: boolean;
   inputs: InputSpec[];
   fields: FieldSpec[];
   limit?: number;
@@ -140,7 +140,6 @@ export const daily: Endpoint = {
   name: "A 股日线行情",
   category: "股票数据",
   group: "行情数据",
-  doc: 27,
   inputs: ["ts_code", "start_date", "end_date", "trade_date"].map((key) => ({
     key,
     label: FIELD_LABELS[key],
@@ -160,7 +159,7 @@ export function customEndpoint(api: string): Endpoint {
     name: "自定义接口",
     category: "自定义",
     group: "",
-    doc: 0,
+    custom: true,
     inputs: [],
     fields: [],
   };
@@ -359,14 +358,7 @@ export function buildPlan(
     labels: s.labels,
   };
 }
-export function variants(plan: ExportPlan): Query[] {
-  return plan.values.length
-    ? plan.values.map((v) => ({
-        ...plan.query,
-        params: { ...plan.query.params, [plan.batchKey]: v },
-      }))
-    : [plan.query];
-}
+export { variants } from "./export-data.mjs";
 export const formats: Record<Format, { label: string; mime: string }> = {
   csv: { label: "CSV", mime: "text/csv;charset=utf-8" },
   xlsx: {

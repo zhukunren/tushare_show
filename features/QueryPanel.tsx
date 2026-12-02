@@ -2,7 +2,7 @@ import {
   ChevronDown,
   Columns3,
   Download,
-  ExternalLink,
+  BookOpen,
   LoaderCircle,
   Play,
   Settings2,
@@ -100,6 +100,7 @@ interface Props {
   onSettings: (s: Settings) => void;
   onFormat: (f: Format) => void;
   onFavorite: () => void;
+  onDocs: () => void;
   onFields: () => void;
   onAdvanced: () => void;
   onPreview: () => void;
@@ -111,7 +112,7 @@ export function QueryPanel(p: Props) {
   const remaining = inputs.filter((i) => !visible.includes(i));
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) =>
     p.onSettings({ ...p.settings, [k]: v });
-  const custom = !p.ep.doc;
+  const custom = p.ep.custom;
   return (
     <section className="panel query-panel" aria-labelledby="query-heading">
       <div className="query-top">
@@ -140,16 +141,16 @@ export function QueryPanel(p: Props) {
             >
               <Star size={17} />
             </button>
-            {!!p.ep.doc && (
-              <a
+            {!custom && (
+              <button
+                type="button"
                 className="doc-link"
-                target="_blank"
-                rel="noreferrer"
-                href={"https://tushare.pro/document/2?doc_id=" + p.ep.doc}
+                aria-haspopup="dialog"
+                onClick={p.onDocs}
               >
+                <BookOpen size={14} />
                 接口文档
-                <ExternalLink size={13} />
-              </a>
+              </button>
             )}
           </div>
         </div>

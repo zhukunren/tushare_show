@@ -11,7 +11,6 @@ import {
   ChevronRight,
   Code2,
   Database,
-  ExternalLink,
   FileSpreadsheet,
   FileText,
   FolderOpen,
@@ -146,7 +145,7 @@ export function Banner({ view }: { view: View }) {
       "金融数据下载台",
       "选择数据接口，按证券、日期与字段提取研究所需的数据。",
     ],
-    catalog: ["接口目录", "按数据类别、中文名称或接口标识查找 TuShare 数据。"],
+    catalog: ["接口目录", "按数据类别、中文名称或接口标识查找数据。"],
     history: ["下载记录", "在本浏览器查看已完成的导出，复用历史查询条件。"],
   };
   return (
@@ -154,9 +153,6 @@ export function Banner({ view }: { view: View }) {
       <div className="banner-photo" aria-hidden="true" />
       <div className="banner-shade" aria-hidden="true" />
       <div className="wrap banner-inner">
-        <div className="source-tag">
-          <Database size={14} /> TuShare Pro
-        </div>
         <h1>{texts[view][0]}</h1>
         <p>{texts[view][1]}</p>
       </div>
@@ -281,7 +277,13 @@ export function Dialog({
     </dialog>
   );
 }
-export function Guide({ onClose }: { onClose: () => void }) {
+export function Guide({
+  onClose,
+  onDirectory,
+}: {
+  onClose: () => void;
+  onDirectory: () => void;
+}) {
   return (
     <Dialog title="使用指南" onClose={onClose}>
       <div className="guide-body">
@@ -290,7 +292,7 @@ export function Guide({ onClose }: { onClose: () => void }) {
           <div>
             <h3>选择数据接口</h3>
             <p>
-              按中文名称、接口标识或数据类别搜索。星标可将常用接口加入本浏览器的收藏。接口文档列有参数组合、数据单位与历史覆盖范围。
+              按中文名称、接口标识或数据类别搜索。星标可将常用接口加入本浏览器的收藏。打开接口文档可查看参数、可选值和输出字段。
             </p>
           </div>
         </section>
@@ -325,14 +327,23 @@ export function Guide({ onClose }: { onClose: () => void }) {
             </p>
           </div>
         </section>
-        <a
-          href="https://tushare.pro/document/2"
-          target="_blank"
-          rel="noreferrer"
-          className="text-link"
-        >
-          TuShare 官方接口文档 <ExternalLink size={14} />
-        </a>
+        <section>
+          <Code2 />
+          <div>
+            <h3>在 Agent 中下载</h3>
+            <p>安装 Skill 后，可直接用自然语言指定证券、日期和文件格式。</p>
+            <a
+              className="text-link"
+              href="/agent/soochow-data-download.zip"
+              download
+            >
+              下载 Agent Skill
+            </a>
+          </div>
+        </section>
+        <button type="button" className="text-link" onClick={onDirectory}>
+          <LayoutGrid size={15} /> 浏览接口目录
+        </button>
       </div>
     </Dialog>
   );
@@ -715,7 +726,7 @@ export function CustomDialog({
         }}
       >
         <label className="field">
-          <span>TuShare 接口标识</span>
+          <span>数据接口标识</span>
           <input
             autoFocus
             className="mono"

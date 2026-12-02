@@ -1,4 +1,5 @@
 :root {
+  zoom: 80%;
   color-scheme: light;
   --navy: #002b60;
   --blue: #0055a3;
@@ -208,19 +209,6 @@ svg {
 .banner-inner {
   padding-top: 24px;
   padding-bottom: 27px;
-}
-.source-tag {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #c4def4;
-  font-family: var(--mono);
-  font-size: 0.813rem;
-  letter-spacing: 0.03em;
-  margin-bottom: 6px;
-}
-.source-tag svg {
-  color: #83c5f3;
 }
 .banner h1 {
   font-size: clamp(2.1rem, 2.9vw, 2.85rem);
@@ -503,6 +491,7 @@ svg {
 }
 .doc-link,
 .text-link {
+  padding: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -519,6 +508,39 @@ svg {
   color: #5d7086;
   font-size: 0.875rem;
   line-height: 1.55;
+}
+.endpoint-docs .doc-switch {
+  width: fit-content;
+  margin: 16px 0 12px;
+}
+.schema-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.875rem;
+}
+.schema-table th,
+.schema-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.schema-table th {
+  background: var(--pale);
+  font-weight: 600;
+}
+.schema-table th:first-child {
+  width: 32%;
+}
+.schema-table th:last-child {
+  width: 19%;
+}
+.schema-table small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
 }
 .form-section {
   padding: 17px 24px 19px;
@@ -1565,9 +1587,6 @@ input[type="checkbox"] {
   }
   .banner-inner {
     padding-inline: 17px;
-  }
-  .source-tag {
-    font-size: 0.75rem;
   }
   .query-top,
   .form-section,

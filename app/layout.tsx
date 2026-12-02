@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "金融数据下载台 · 东吴证券",
-  description: "选择 TuShare 金融数据接口、预览查询结果并导出到本地。",
+  description: "选择金融数据接口，预览查询结果并导出到本地。",
   icons: { icon: "/favicon.ico" },
 };
 

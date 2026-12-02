@@ -41,9 +41,10 @@ import {
 } from "./Navigation";
 import { Preview, type Result } from "./Preview";
 import { QueryPanel } from "./QueryPanel";
+import { EndpointDocs } from "./EndpointDocs";
 import { exportData, queryPage, RelayError, type Progress } from "./transfer";
 
-type Modal = "fields" | "help" | "custom" | null;
+type Modal = "fields" | "help" | "custom" | "docs" | null;
 type Notice = { ok: boolean; message: string };
 type Permission = Record<string, "ok" | "denied">;
 
@@ -270,7 +271,7 @@ export default function Workbench() {
     setExtra(item?.extra ?? "");
     setFields(selectedFields);
     setSettings({ ...settingsFor(selected), ...item?.settings });
-    setAdvanced(!selected.doc || !!item);
+    setAdvanced(!!selected.custom || !!item);
     if (item) setFormat(item.format);
     if (!item && Object.keys(values).length)
       void runQuery(
@@ -436,6 +437,7 @@ export default function Workbench() {
               }}
               onFormat={setFormat}
               onFavorite={() => star(api)}
+              onDocs={() => setModal("docs")}
               onFields={() => setModal("fields")}
               onAdvanced={() => setAdvanced((s) => !s)}
               onPreview={() => preview()}
@@ -495,13 +497,21 @@ export default function Workbench() {
           <span>
             东吴证券 <i /> 金融数据下载台
           </span>
-          <span>
-            数据源 · TuShare Pro
-            {catalogReady ? "　/　" + db.length + " 个接口" : ""}
-          </span>
+          {catalogReady && <span>{db.length} 个数据接口</span>}
         </div>
       </footer>
-      {modal === "help" && <Guide onClose={() => setModal(null)} />}
+      {modal === "help" && (
+        <Guide
+          onClose={() => setModal(null)}
+          onDirectory={() => {
+            setModal(null);
+            directory();
+          }}
+        />
+      )}
+      {modal === "docs" && (
+        <EndpointDocs ep={ep} onClose={() => setModal(null)} />
+      )}
       {modal === "custom" && (
         <CustomDialog
           onClose={() => setModal(null)}

@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleQuery as relay } from "../server/query.mjs";
-import { TUSHARE_RELAY, TUSHARE_TOKEN } from "../server/relay-config.mjs";
+
+const TUSHARE_RELAY = "http://upstream.test";
+const TUSHARE_TOKEN = "test-token";
 
 const handleQuery = (req, upstream) =>
   relay(req, { origin: TUSHARE_RELAY, token: TUSHARE_TOKEN }, upstream);

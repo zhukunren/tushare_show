@@ -1,6 +1,6 @@
 # 东吴证券金融数据下载台
 
-浏览器通过同域的 POST /api/query 请求宿主机。宿主机按 TuShare Pro 的 JSON 协议，把请求发送到指定中转服务的对应接口路径。Token 按项目要求明文保存在服务端配置文件 server/relay-config.mjs 中。上游地址为 `http://min.jiaoch.site`，该段连接使用明文 HTTP。
+浏览器通过同域的 POST /api/query 请求宿主机。宿主机按 TuShare Pro 的 JSON 协议，把请求发送到指定中转服务的对应接口路径。Token 从环境变量 TUSHARE_TOKEN 注入（部署机上保存在已被 .gitignore 忽略的 .env.local 中）。上游地址为 `http://min.jiaoch.site`，该段连接使用明文 HTTP。
 
 ## 宿主机部署
 

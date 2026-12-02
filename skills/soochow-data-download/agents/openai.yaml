@@ -1,0 +1,4 @@
+interface:
+  display_name: "东吴金融数据下载"
+  short_description: "通过自然语言查询金融数据，生成分类下载链接并将结果直接保存为文件"
+  default_prompt: "使用 $soochow-data-download 显示网页入口、分类下载链接和使用说明。"

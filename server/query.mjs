@@ -13,13 +13,13 @@ const reserved = new Set([
   "prototype",
 ]);
 const maxBody = 65536;
-const noStore = {
+export const noStore = {
   "Cache-Control": "private, no-store, max-age=0",
   "CDN-Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
 };
 
-class Problem extends Error {
+export class Problem extends Error {
   constructor(message, status = 400, code = null, retryAfter = null) {
     super(message);
     Object.assign(this, { status, code, retryAfter });
@@ -49,7 +49,7 @@ async function readBoundedText(message, maxBytes, sizeError) {
   return text + decoder.decode();
 }
 
-async function readInput(request) {
+export async function readInput(request) {
   if (request.method !== "POST") throw new Problem("请以 POST 提交查询。", 405);
   if (!/^application\/json\b/i.test(request.headers.get("content-type") || ""))
     throw new Problem("请求需要使用 JSON 格式。", 415);
@@ -67,11 +67,11 @@ async function readInput(request) {
   }
 }
 
-function validate(input) {
+export function validateQuery(input) {
   if (!plain(input)) throw new Problem("请提交查询对象。");
   const { api, params = {}, fields = [], limit = 1000, offset = 0 } = input;
   if (typeof api !== "string" || !namePattern.test(api))
-    throw new Problem("请输入有效的 TuShare 接口标识。");
+    throw new Problem("请输入有效的数据接口标识。");
   if (
     /(?:^|_)(?:save|delete|update|insert|remove|create|upload|drop|set|admin|login|register|token)(?:_|$)/i.test(
       api,
@@ -102,30 +102,45 @@ function upstreamProblem(token, message, rawCode, httpStatus, retryAfter) {
     rawCode != null && Number.isFinite(Number(rawCode))
       ? Number(rawCode)
       : null;
-  const msg = String(message || "上游未提供详细说明")
-    .replaceAll(token, "[已隐藏]")
-    .slice(0, 420);
+  const raw = String(message ?? "").replaceAll(token, "[已隐藏]");
+  // 上游有时在诊断后附带品牌、联系方式或文档地址，只返回本站的诊断。
   if (
     httpStatus === 429 ||
-    /频次|频率|每分钟|每小时|每秒|rate limit|too many|限流|限频/i.test(msg)
+    /频次|频率|每分钟|每小时|每秒|rate limit|too many|限流|限频/i.test(raw)
   ) {
-    return new Problem("中转服务限频：" + msg, 429, code, retryAfter || "60");
+    const quota = raw.match(
+      /(每(?:分钟|小时|天|日|秒))[^，。；;\n\d]{0,24}(\d{1,12})\s*次/,
+    );
+    const explanation = quota
+      ? quota[1] + "最多 " + quota[2] + " 次。"
+      : "请稍后重试。";
+    const seconds = /^\d+$/.test(retryAfter ?? "")
+      ? String(Math.max(1, Number(retryAfter)))
+      : "60";
+    return new Problem("访问频率超限。" + explanation, 429, code, seconds);
   }
   if (
     [401, 403].includes(httpStatus) ||
-    Number(code) === 2002 ||
-    /权限|积分|无权|授权|token|认证|到期|过期/i.test(msg)
+    code === 2002 ||
+    /权限|积分|无权|授权|token|认证|到期|过期/i.test(raw)
   ) {
-    return new Problem("接口访问受限：" + msg, 403, code);
+    return new Problem(
+      "当前接口权限不足，请选择可访问的接口或联系管理员。",
+      403,
+      code,
+    );
   }
   if (
-    /参数|日期格式|字段|必填|不存在|invalid param/i.test(msg) ||
-    httpStatus === 400 ||
-    httpStatus === 404
+    /参数|用法|接口名称|日期格式|字段|必填|不存在|invalid param/i.test(raw) ||
+    [400, 404].includes(httpStatus)
   ) {
-    return new Problem("上游查询失败：" + msg, 422, code);
+    return new Problem(
+      "接口或参数无效，请核对接口标识、日期和必填字段。",
+      422,
+      code,
+    );
   }
-  return new Problem("中转服务返回错误：" + msg, 502, code);
+  return new Problem("数据服务暂时无法完成查询，请稍后重试。", 502, code);
 }
 
 function pageFrom(data, query) {
@@ -185,14 +200,14 @@ function pageFrom(data, query) {
   return { fields: columns, rows, nextOffset };
 }
 
-export async function handleQuery(request, config, fetchUpstream = fetch) {
+export async function fetchPage(input, config, signal, fetchUpstream = fetch) {
   let timeout;
   const controller = new AbortController();
   const cancel = () => controller.abort();
   try {
-    const query = validate(await readInput(request));
-    if (request.signal.aborted) throw new Problem("查询已取消。", 499);
-    request.signal.addEventListener("abort", cancel, { once: true });
+    const query = validateQuery(input);
+    if (signal.aborted) throw new Problem("查询已取消。", 499);
+    signal.addEventListener("abort", cancel, { once: true });
     timeout = setTimeout(cancel, 45000);
     const upstream = await fetchUpstream(config.origin + "/" + query.api, {
       method: "POST",
@@ -245,22 +260,42 @@ export async function handleQuery(request, config, fetchUpstream = fetch) {
         upstream.headers.get("Retry-After"),
       );
     }
-    return Response.json(pageFrom(result.data, query), { headers: noStore });
+    return pageFrom(result.data, query);
   } catch (err) {
-    const failure =
-      err instanceof Problem
-        ? err
-        : controller.signal.aborted
-          ? new Problem("等待中转服务超时或请求已取消。", 504)
-          : new Problem("无法连接 TuShare 中转服务，请稍后重试。", 502);
-    const headers = { ...noStore };
-    if (failure.retryAfter) headers["Retry-After"] = failure.retryAfter;
-    return Response.json(
-      { error: failure.message, code: failure.code },
-      { status: failure.status, headers },
-    );
+    throw err instanceof Problem
+      ? err
+      : controller.signal.aborted
+        ? new Problem("等待中转服务超时或请求已取消。", 504)
+        : new Problem("无法连接数据服务，请稍后重试。", 502);
   } finally {
     clearTimeout(timeout);
-    request.signal.removeEventListener("abort", cancel);
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
+export function errorResponse(error) {
+  const failure =
+    error instanceof Problem
+      ? error
+      : new Problem("数据请求未完成，请重试。", 502);
+  const headers = { ...noStore };
+  if (failure.retryAfter) headers["Retry-After"] = failure.retryAfter;
+  return Response.json(
+    { error: failure.message, code: failure.code },
+    { status: failure.status, headers },
+  );
+}
+
+export async function handleQuery(request, config, fetchUpstream = fetch) {
+  try {
+    const page = await fetchPage(
+      await readInput(request),
+      config,
+      request.signal,
+      fetchUpstream,
+    );
+    return Response.json(page, { headers: noStore });
+  } catch (error) {
+    return errorResponse(error);
   }
 }

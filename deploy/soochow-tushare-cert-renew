@@ -1,0 +1,2 @@
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+37 3,15 * * * root /usr/bin/certbot renew --quiet --cert-name tushare.dwzq.top

@@ -43,3 +43,6 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+
+# Downloaded data artifacts (binary, not for version control)
+/public/agent/*.zip

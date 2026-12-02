@@ -1,9 +1,9 @@
+import { csvCell, downloadPages, fileName, textRows } from "./export-data.mjs";
+export { asText } from "./export-data.mjs";
 import type { SheetData } from "write-excel-file/browser";
 import {
   formats,
   labelOf,
-  variants,
-  type Cell,
   type Endpoint,
   type ExportPlan,
   type Format,
@@ -94,47 +94,6 @@ async function exportPage(
   }
 }
 
-export function asText(cell: Cell) {
-  return cell === null
-    ? ""
-    : typeof cell === "object"
-      ? JSON.stringify(cell)
-      : String(cell);
-}
-
-function csvCell(cell: Cell) {
-  let value = asText(cell);
-  if (
-    typeof cell === "string" &&
-    /^[\s]*[=+@-]/.test(value) &&
-    !/^[+-]?\d+(\.\d+)?$/.test(value)
-  )
-    value = "'" + value;
-  return /[",\r\n]/.test(value)
-    ? '"' + value.replaceAll('"', '""') + '"'
-    : value;
-}
-
-function fileName(plan: ExportPlan, format: Format) {
-  const { api, params } = plan.query;
-  const parts = [
-    api,
-    plan.values.length ? "batch" : params.ts_code,
-    params.start_date,
-    params.end_date,
-    params.trade_date,
-    params.period,
-  ].filter((v) => v != null && v !== "");
-  return (
-    parts
-      .join("_")
-      .replace(/[^\p{L}\p{N}_.-]/gu, "-")
-      .slice(0, 155) +
-    "." +
-    format
-  );
-}
-
 function downloadBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob),
     a = document.createElement("a");
@@ -147,9 +106,7 @@ function downloadBlob(blob: Blob, name: string) {
 }
 
 interface FilePickerWindow extends Window {
-  showSaveFilePicker?: (options: {
-    suggestedName: string;
-  }) => Promise<{
+  showSaveFilePicker?: (options: { suggestedName: string }) => Promise<{
     createWritable: () => Promise<FileSystemWritableFileStream>;
   }>;
 }
@@ -158,19 +115,6 @@ export function supportsDirectFile() {
     typeof window !== "undefined" &&
     typeof (window as FilePickerWindow).showSaveFilePicker === "function"
   );
-}
-
-// 每页仅保留校验值和偏移。出现碰撞时重新比较完整记录。
-function pageKey(rows: Cell[][]) {
-  const text = JSON.stringify(rows);
-  let h1 = 2166136261,
-    h2 = 5381;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    h1 = Math.imul(h1 ^ code, 16777619);
-    h2 = Math.imul(h2, 33) ^ code;
-  }
-  return [text.length, h1, h2].join("-");
 }
 
 export async function exportData(
@@ -184,12 +128,11 @@ export async function exportData(
   let file: FileSystemWritableFileStream | null = null;
   const chunks: BlobPart[] = [];
   const sheet: SheetData = [];
-  const queries = variants(plan);
   const progress: Progress = {
     rows: 0,
     pages: 0,
     part: 1,
-    total: queries.length,
+    total: Math.max(1, plan.values.length),
     note: "正在读取",
   };
   const report = (note: string) => {
@@ -211,100 +154,37 @@ export async function exportData(
     }
     signal.throwIfAborted();
     if (format === "json") await write("[");
-    for (const [part, query] of queries.entries()) {
-      progress.part = part + 1;
-      let offset = plan.offset;
-      const seen = new Map<string, { offset: number; limit: number }>();
-      do {
-        signal.throwIfAborted();
-        report("正在读取");
-        const limit = Math.min(
-          plan.pageSize,
-          plan.maxRows === null ? Infinity : plan.maxRows - progress.rows,
+    const read = (q: Query, o: number, n: number, signal: AbortSignal) =>
+      exportPage(q, o, n, signal, report);
+    for await (const { page, part } of downloadPages(plan, signal, read)) {
+      progress.part = part;
+      if (!columns) {
+        columns = page.fields;
+        const header = columns.map((f) =>
+          plan.labels ? labelOf(f, endpoint.fields) + " (" + f + ")" : f,
         );
-        const page = await exportPage(query, offset, limit, signal, report);
-        signal.throwIfAborted();
-        if (!columns && (page.fields.length || page.rows.length)) {
-          columns = page.fields;
-          const header = columns.map((f) =>
-            plan.labels ? labelOf(f, endpoint.fields) + " (" + f + ")" : f,
-          );
-          if (format === "csv")
-            await write("\ufeff" + header.map(csvCell).join(",") + "\r\n");
-          if (format === "xlsx")
-            sheet.push(header.map((value) => ({ value, fontWeight: "bold" })));
-        }
-        progress.pages++;
-        if (!page.rows.length) break;
-        if (JSON.stringify(columns) !== JSON.stringify(page.fields))
+        if (format === "csv")
+          await write("\ufeff" + header.map(csvCell).join(",") + "\r\n");
+        if (format === "xlsx")
+          sheet.push(header.map((value) => ({ value, fontWeight: "bold" })));
+      }
+      if (format === "xlsx") {
+        if (sheet.length + page.rows.length > 1048576)
           throw Error(
-            "上游在分页过程中改变了字段或顺序。请指定输出字段后重试。",
+            "数据超过 Excel 单表行数上限，请改用 CSV 或 JSON Lines。",
           );
-
-        const key = pageKey(page.rows);
-        const prior = seen.get(key);
-        if (prior) {
-          const full = { ...query, fields: [] };
-          const previous = await exportPage(
-            full,
-            prior.offset,
-            prior.limit,
-            signal,
-            report,
-          );
-          const current = query.fields.length
-            ? await exportPage(full, offset, limit, signal, report)
-            : page;
-          if (JSON.stringify(previous.rows) === JSON.stringify(current.rows)) {
-            throw Error(
-              "上游重复返回相同分页，已取消导出。请缩小查询区间或使用单页模式。",
-            );
-          }
-        } else {
-          seen.set(key, { offset, limit });
-        }
-        if (format === "xlsx") {
-          if (sheet.length + page.rows.length > 1048576)
-            throw Error(
-              "数据超过 Excel 单表行数上限，请改用 CSV 或 JSON Lines。",
-            );
-          for (const row of page.rows)
-            sheet.push(
-              row.map((v) =>
-                v !== null && typeof v === "object" ? JSON.stringify(v) : v,
-              ),
-            );
-        } else if (format === "csv") {
-          await write(
-            page.rows
-              .map((row) => row.map(csvCell).join(",") + "\r\n")
-              .join(""),
-          );
-        } else {
-          const lines = page.rows.map((row) =>
-            JSON.stringify(
-              Object.fromEntries(page.fields.map((f, i) => [f, row[i]])),
+        for (const row of page.rows)
+          sheet.push(
+            row.map((v) =>
+              v !== null && typeof v === "object" ? JSON.stringify(v) : v,
             ),
           );
-          await write(
-            format === "jsonl"
-              ? lines.join("\n") + "\n"
-              : (progress.rows ? ",\n" : "\n") + lines.join(",\n"),
-          );
-        }
-        progress.rows += page.rows.length;
-        report("正在读取");
-        if (
-          page.nextOffset === null ||
-          plan.single ||
-          (plan.maxRows !== null && progress.rows >= plan.maxRows)
-        )
-          break;
-        if (page.nextOffset <= offset)
-          throw Error("上游分页未前进，请缩小日期区间。");
-        offset = page.nextOffset;
-      } while (true);
-      if (plan.maxRows !== null && progress.rows >= plan.maxRows) break;
+      } else {
+        await write(textRows(format, page, progress.rows));
+      }
+      progress.rows += page.rows.length;
+      progress.pages++;
+      report("正在读取");
     }
     if (!progress.rows) throw Error("当前条件没有匹配记录，请调整参数后下载。");
     report("正在生成文件");
@@ -313,7 +193,7 @@ export async function exportData(
     if (format === "xlsx") {
       const { default: writeExcelFile } =
         await import("write-excel-file/browser");
-      const blob = await writeExcelFile(sheet, { sheet: "TuShare" }).toBlob();
+      const blob = await writeExcelFile(sheet, { sheet: "查询结果" }).toBlob();
       signal.throwIfAborted();
       downloadBlob(blob, filename);
     } else if (file) {

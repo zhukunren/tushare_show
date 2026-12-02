@@ -114,7 +114,7 @@ export function Preview(p: Props) {
       ) : p.loading ? (
         <div className="empty">
           <LoaderCircle className="spin" />
-          <p>正在向 TuShare 请求数据…</p>
+          <p>正在查询数据…</p>
         </div>
       ) : !result ? (
         <div className="empty">
